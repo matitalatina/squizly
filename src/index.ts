@@ -28,6 +28,56 @@ if (require("electron-squirrel-startup")) {
 
 let stopCommand: (() => void) | null = null;
 
+function sendToWindow(
+  mainWindow: BrowserWindow,
+  channel: string,
+  payload: unknown,
+  progress: number,
+): void {
+  if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+    return;
+  }
+
+  mainWindow.setProgressBar(progress);
+  mainWindow.webContents.send(channel, payload);
+}
+
+// IPC handlers are global and must only be registered once.
+// Registering them inside createWindow() retains references to destroyed windows.
+ipcMain.on("ffmpeg-start", (event, pathIn: string) => {
+  const mainWindow = BrowserWindow.fromWebContents(event.sender);
+
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+
+  stopCommand = ffmpeg.start(
+    pathIn,
+    (progress) => {
+      sendToWindow(
+        mainWindow,
+        "ffmpeg-progress",
+        progress,
+        (progress.percent ?? 0) / 100,
+      );
+    },
+    () => {
+      sendToWindow(mainWindow, "ffmpeg-end", pathIn, -1);
+    },
+    () => {
+      sendToWindow(mainWindow, "ffmpeg-error", pathIn, -1);
+    },
+  );
+});
+
+ipcMain.on("ffmpeg-stop", () => {
+  stopCommand?.();
+});
+
+ipcMain.on("video-to-process-count", (_, count: number) => {
+  app.dock?.setBadge(count ? `${count}` : "");
+});
+
 const createWindow = (): void => {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -44,32 +94,6 @@ const createWindow = (): void => {
     mainWindow.show();
   });
 
-  ipcMain.on("ffmpeg-start", (event, pathIn: string) => {
-    stopCommand = ffmpeg.start(
-      pathIn,
-      (progress) => {
-        mainWindow.setProgressBar((progress.percent ?? 0) / 100);
-        mainWindow.webContents.send("ffmpeg-progress", progress);
-      },
-      () => {
-        mainWindow.setProgressBar(-1);
-        mainWindow.webContents.send("ffmpeg-end", pathIn);
-      },
-      () => {
-        mainWindow.setProgressBar(-1);
-        mainWindow.webContents.send("ffmpeg-error", pathIn);
-      },
-    );
-  });
-
-  ipcMain.on("ffmpeg-stop", () => {
-    stopCommand?.();
-  });
-
-  ipcMain.on("video-to-process-count", (_, count: number) => {
-    app.dock?.setBadge(count ? `${count}` : "");
-  });
-
   // and load the index.html of the app.
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
@@ -79,16 +103,12 @@ const createWindow = (): void => {
   }
 };
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
+// This method will be called when Electron has finished initialization.
 app.on("ready", () => {
   createWindow();
 });
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
+// Quit when all windows are closed, except on macOS.
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
@@ -96,12 +116,8 @@ app.on("window-all-closed", () => {
 });
 
 app.on("activate", () => {
-  // On OS X it's common to re-create a window in the app when the
-  // dock icon is clicked and there are no other windows open.
+  // Re-create the window when the Dock icon is clicked.
   if (BrowserWindow.getAllWindows().length === 0) {
     createWindow();
   }
 });
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and import them here.
