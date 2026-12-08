@@ -30,6 +30,20 @@ export const ffmpeg = {
       .audioCodec("aac")
       .audioBitrate("128k")
       .addOptions(["-crf 35", "-preset slow"])
+      // ALTERNATIVE - replace the 4 codec/options lines above with these.
+      // libx265 gives ~+4 dB PSNR at the same file size (~11 MB on a 2 min
+      // 1080p10 HLG clip), but HEVC is less widely supported than H.264, so
+      // this is intentionally left commented out.
+      // .videoCodec("libx265")
+      // .audioCodec("aac")
+      // .audioBitrate("128k")
+      // .addOptions([
+      //   "-crf 29", // x265's CRF scale differs; ~29-30 ~= x264 crf 35 in size
+      //   "-preset medium",
+      //   "-tag:v hvc1", // required for QuickTime/macOS HEVC-in-MP4 playback
+      //   "-pix_fmt yuv420p10le",
+      //   "-movflags +faststart",
+      // ])
       .on("progress", (p) => onProgress({ ...p, pathIn }))
       .on("end", () => {
         shell.showItemInFolder(pathOut);
