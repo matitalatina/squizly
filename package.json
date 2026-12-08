@@ -1,7 +1,7 @@
 {
   "name": "squizly",
   "productName": "Squizly",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Compress videos quickly",
   "repository": {
     "type": "git",
@@ -11,11 +11,11 @@
   "scripts": {
     "start": "electron-forge start",
     "package": "electron-forge package",
-    "package:arm64": "make arm64-package",
-    "package:x64": "make x64-package",
+    "package:arm64": "electron-forge package --arch=arm64 --platform=darwin",
+    "package:x64": "electron-forge package --arch=x64 --platform=darwin",
     "make": "electron-forge make",
-    "make:arm64": "make arm64-make",
-    "make:x64": "make x64-make",
+    "make:arm64": "electron-forge make --arch=arm64 --platform=darwin",
+    "make:x64": "electron-forge make --arch=x64 --platform=darwin",
     "publish": "electron-forge publish",
     "lint": "eslint .",
     "lint:fix": "eslint --fix ."

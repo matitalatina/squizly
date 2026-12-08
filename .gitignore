@@ -88,6 +88,7 @@ typings/
 # Electron-Forge
 out/
 
-# Resources
+# Resources (downloaded/staged at build time)
 resources/darwin*
+resources/bin/
 resources/mac*

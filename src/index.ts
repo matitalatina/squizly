@@ -11,9 +11,9 @@ declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 
 function initializeFfmpeg() {
-  const resourcePath = isProduction()
-    ? process.resourcesPath
-    : join(__dirname, `../../resources/${process.platform}-${process.arch}`);
+  const resourcePath = app.isPackaged
+    ? join(process.resourcesPath, "bin")
+    : join(__dirname, "../../resources/bin");
   Ffmpeg.setFfmpegPath(join(resourcePath, "ffmpeg"));
   Ffmpeg.setFfprobePath(join(resourcePath, "ffprobe"));
 }
