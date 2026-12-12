@@ -129,6 +129,18 @@ pub fn start_compression(
             "35",
             "-preset",
             "slow",
+            // ALTERNATIVE - replace the codec options above with these.
+            // libx265 gives ~+4 dB PSNR at the same file size (~11 MB on a 2 min
+            // 1080p10 HLG clip), but HEVC is less widely supported than H.264, so
+            // this is intentionally left commented out.
+            // "-c:v", "libx265",
+            // "-c:a", "aac",
+            // "-b:a", "128k",
+            // "-crf", "29", // x265's CRF scale differs; ~29-30 ~= x264 crf 35 in size
+            // "-preset", "medium",
+            // "-tag:v", "hvc1", // required for QuickTime/macOS HEVC-in-MP4 playback
+            // "-pix_fmt", "yuv420p10le",
+            // "-movflags", "+faststart",
             "-progress",
             "pipe:1",
             "-nostats",
