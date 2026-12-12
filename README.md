@@ -49,6 +49,8 @@ npm run make:x64
 
 Cross-building the other architecture requires its Rust target, e.g. `rustup target add x86_64-apple-darwin`.
 
+The DMGs are written to `src-tauri/target/<target-triple>/release/bundle/dmg/`, e.g. `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Squizly_<version>_aarch64.dmg` for Apple Silicon and `.../x86_64-apple-darwin/release/bundle/dmg/Squizly_<version>_x64.dmg` for Intel. A build without `--target` writes to `src-tauri/target/release/bundle/dmg/`.
+
 `ffmpeg` and `ffprobe` are not committed to the repository. On the first `npm start` or build, `scripts/ffmpeg-binaries.mjs` downloads the pinned [`ffmpeg-static` b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) binaries for the target architecture, verifies their SHA-256 checksums, caches them in `resources/darwin-<arch>/`, and stages them in `src-tauri/binaries/` for Tauri's `externalBin` bundling. Delete the cache folder to force a fresh download. Builds only package the requested architecture's binaries.
 
 ### Signing and notarization
