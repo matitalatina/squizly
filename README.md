@@ -51,15 +51,15 @@ Cross-building the other architecture requires its Rust target, e.g. `rustup tar
 
 `ffmpeg` and `ffprobe` are not committed to the repository. On the first `npm start` or build, `scripts/ffmpeg-binaries.mjs` downloads the pinned [`ffmpeg-static` b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) binaries for the target architecture, verifies their SHA-256 checksums, caches them in `resources/darwin-<arch>/`, and stages them in `src-tauri/binaries/` for Tauri's `externalBin` bundling. Delete the cache folder to force a fresh download. Builds only package the requested architecture's binaries.
 
-### Notarization credentials
+### Signing and notarization
 
-Release builds are code-signed and notarized. Nothing is committed to the repo; Tauri reads the credentials from the environment:
+Release builds are code-signed and notarized. Credentials live in `.env.release` (gitignored) and are loaded by `scripts/release.sh`, which `npm run make:*` uses:
 
 ```bash
-export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (YOURTEAMID)"
-export APPLE_ID="you@example.com"
-export APPLE_PASSWORD="xxxx-xxxx-xxxx-xxxx" # app-specific password, not your Apple ID password
-export APPLE_TEAM_ID="YOURTEAMID"
+cp .env.release.example .env.release
+# then fill in APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID
 ```
 
-Instead of `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` you can use an App Store Connect API key (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). Check the [Tauri signing guide](https://v2.tauri.app/distribute/sign/macos/) for the details.
+`APPLE_PASSWORD` is an app-specific password (not your Apple ID password), created at [appleid.apple.com](https://appleid.apple.com/account/manage). Find the signing identity with `security find-identity -v -p codesigning`.
+
+Without the notarization credentials the script still builds a signed app; Tauri skips notarization. Instead of the Apple ID route you can use an App Store Connect API key (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). See the [Tauri signing guide](https://v2.tauri.app/distribute/sign/macos/) for details.

@@ -18,9 +18,9 @@
     "package": "tauri build --no-bundle",
     "package:arm64": "tauri build --target aarch64-apple-darwin --no-bundle",
     "package:x64": "tauri build --target x86_64-apple-darwin --no-bundle",
-    "make": "tauri build",
-    "make:arm64": "tauri build --target aarch64-apple-darwin",
-    "make:x64": "tauri build --target x86_64-apple-darwin",
+    "make": "./scripts/release.sh",
+    "make:arm64": "./scripts/release.sh aarch64-apple-darwin",
+    "make:x64": "./scripts/release.sh x86_64-apple-darwin",
     "ffmpeg:prepare": "node scripts/ffmpeg-binaries.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix ."
