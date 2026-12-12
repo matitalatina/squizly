@@ -20,14 +20,38 @@ pub fn run() {
             show_main_window
         ])
         .setup(|app| {
-            #[cfg(debug_assertions)]
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(debug_assertions)]
                 window.open_devtools();
+
+                // Like a native macOS app, closing the window keeps the app
+                // alive in the Dock: hide it instead of destroying it.
+                let hidden_window = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = hidden_window.hide();
+                    }
+                });
             }
-            #[cfg(not(debug_assertions))]
-            let _ = app;
+
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Reopen the window when the Dock icon is clicked.
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                if !has_visible_windows {
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                }
+            }
+        });
 }
