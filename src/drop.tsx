@@ -9,7 +9,9 @@ import {
   useMantineTheme,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useEffect, useRef, useState } from "react";
 import { Check, FileDownload, AlertCircle } from "tabler-icons-react";
 import {
   type StateProgress,
@@ -18,36 +20,29 @@ import {
   useCompressManager,
 } from "./compressManager";
 import { ProgressLabel } from "./progressLabel";
-import * as classes from "./drop.module.css";
+import classes from "./drop.module.css";
 
-// Helper function to check if a file is a video based on MIME type or extension
-const isVideoFile = (file: File | DataTransferItem): boolean => {
-  if ("type" in file && file.type.startsWith("video")) {
-    return true;
-  }
+const videoExtensions = [
+  ".mp4",
+  ".mov",
+  ".avi",
+  ".mkv",
+  ".webm",
+  ".flv",
+  ".wmv",
+  ".ts",
+  ".m2ts",
+  ".mts",
+  ".m4v",
+  ".3gp",
+  ".ogv",
+  ".mpg",
+  ".mpeg",
+];
 
-  // Check file extension for common video formats
-  const fileName = "name" in file ? file.name : "";
-  const videoExtensions = [
-    ".mp4",
-    ".mov",
-    ".avi",
-    ".mkv",
-    ".webm",
-    ".flv",
-    ".wmv",
-    ".ts",
-    ".m2ts",
-    ".mts",
-    ".m4v",
-    ".3gp",
-    ".ogv",
-    ".mpg",
-    ".mpeg",
-  ];
-
-  return videoExtensions.some((ext) => fileName.toLowerCase().endsWith(ext));
-};
+// Tauri hands us native file paths, so videos are detected by extension.
+const isVideoPath = (path: string): boolean =>
+  videoExtensions.some((ext) => path.toLowerCase().endsWith(ext));
 
 type DropStateInitial = {
   state: "INITIAL";
@@ -174,6 +169,84 @@ export const Drop = () => {
     useState<DragOperationsState>(null);
   const { queue, onNewVideos } = useCompressManager();
 
+  // Keep the latest callback available to the drag & drop listener without
+  // re-subscribing on every render.
+  const onNewVideosRef = useRef(onNewVideos);
+  onNewVideosRef.current = onNewVideos;
+
+  useEffect(() => {
+    // Native drag & drop with file paths only exists inside the Tauri webview.
+    if (!isTauri()) return;
+
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+
+        if (payload.type === "enter") {
+          setDragOperationState({
+            state: payload.paths.some(isVideoPath)
+              ? "HOVER_ALLOWED"
+              : "HOVER_FORBIDDEN",
+          });
+          return;
+        }
+
+        if (payload.type === "leave") {
+          setDragOperationState(null);
+          return;
+        }
+
+        if (payload.type !== "drop") return;
+
+        const allPaths = payload.paths;
+        const videoPaths = allPaths.filter(isVideoPath);
+
+        // Show notification if some files were invalid
+        if (allPaths.length > videoPaths.length) {
+          const invalidCount = allPaths.length - videoPaths.length;
+          notifications.show({
+            title: "Invalid files detected",
+            message: `${invalidCount} file${
+              invalidCount > 1 ? "s are" : " is"
+            } not a valid video format and will be ignored.`,
+            color: "orange",
+            icon: <AlertCircle size={18} />,
+            autoClose: 5000,
+          });
+        }
+
+        // Show notification if no valid videos were dropped
+        if (videoPaths.length === 0) {
+          notifications.show({
+            title: "No valid videos",
+            message: "Please drop video files (mp4, mov, avi, mkv, ts, etc.)",
+            color: "red",
+            icon: <AlertCircle size={18} />,
+            autoClose: 5000,
+          });
+        } else {
+          onNewVideosRef.current(videoPaths);
+        }
+
+        setDragOperationState(null);
+      })
+      .then((stopListening) => {
+        if (disposed) {
+          stopListening();
+        } else {
+          unlisten = stopListening;
+        }
+      });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   const videoToProcessCount = getVideoToProcessCount(queue);
   const currentVideo: Video | null =
     queue.find((v) => v.state.state === "PROGRESS") ??
@@ -211,76 +284,6 @@ export const Drop = () => {
       style={{
         backgroundColor: accentColors[1],
       }}
-      onDrop={(e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        const allFiles = Array.from(e.dataTransfer.files);
-        const videoFiles = allFiles.filter((f) => isVideoFile(f));
-        const newVideoPaths = videoFiles.map((f) =>
-          window.electronUtils.getPathForFile(f),
-        );
-
-        // Show notification if some files were invalid
-        if (allFiles.length > videoFiles.length) {
-          const invalidCount = allFiles.length - videoFiles.length;
-          notifications.show({
-            title: "Invalid files detected",
-            message: `${invalidCount} file${
-              invalidCount > 1 ? "s are" : " is"
-            } not a valid video format and will be ignored.`,
-            color: "orange",
-            icon: <AlertCircle size={18} />,
-            autoClose: 5000,
-          });
-        }
-
-        // Show notification if no valid videos were dropped
-        if (videoFiles.length === 0) {
-          notifications.show({
-            title: "No valid videos",
-            message: "Please drop video files (mp4, mov, avi, mkv, ts, etc.)",
-            color: "red",
-            icon: <AlertCircle size={18} />,
-            autoClose: 5000,
-          });
-        } else {
-          onNewVideos(newVideoPaths);
-        }
-
-        setDragOperationState(null);
-      }}
-      onDragOver={(e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-      }}
-      onDragEnter={(e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        // Only clear if the related target is not a child of the drop area
-        const dropArea = e.currentTarget;
-        const relatedTarget = e.relatedTarget as Node;
-
-        if (!relatedTarget || !dropArea.contains(relatedTarget)) {
-          console.log(Array.from(e.dataTransfer.items).map((f) => f.type));
-          // Check if there are any video file items being dragged
-          // Accept if type starts with "video" or if type is empty (type not always available during drag)
-          const hasVideoItems = Array.from(e.dataTransfer.items).some(
-            (item) =>
-              item.kind === "file" &&
-              (item.type.startsWith("video") || item.type === ""),
-          );
-          setDragOperationState({
-            state: hasVideoItems ? "HOVER_ALLOWED" : "HOVER_FORBIDDEN",
-          });
-        }
-      }}
-      onDragLeave={(e: React.DragEvent<HTMLDivElement>) => {
-        e.preventDefault();
-        // Only clear if the related target is not a child of the drop area
-        const dropArea = e.currentTarget;
-        const relatedTarget = e.relatedTarget as Node;
-
-        if (!relatedTarget || !dropArea.contains(relatedTarget)) {
-          setDragOperationState(null);
-        }
-      }}
     >
       <Center
         className={classes.innerDropArea}
@@ -289,7 +292,6 @@ export const Drop = () => {
           pointerEvents: dropState?.state !== "PROGRESS" ? "none" : "auto",
         }}
       >
-        {/* {JSON.stringify(queue, null, 2)} */}
         {renderDrop(accentColors, dropState, videoToProcessCount)}
       </Center>
     </Box>

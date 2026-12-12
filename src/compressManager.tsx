@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ffmpeg } from "./bridge";
 
 type StateInitial = {
   state: "INITIAL";
@@ -36,7 +37,7 @@ export function useCompressManager() {
   const videoToProcessCount = getVideoToProcessCount(queue);
 
   useEffect(() => {
-    window.ffmpeg.notifyVideoToProcessCount(videoToProcessCount);
+    ffmpeg.notifyVideoToProcessCount(videoToProcessCount);
   }, [videoToProcessCount]);
 
   const updateVideoState = useCallback((path: string, state: State) => {
@@ -55,14 +56,14 @@ export function useCompressManager() {
       const nextVideo = currentQueue.find((v) => v.state.state === "INITIAL");
       if (!nextVideo) return currentQueue;
 
-      window.ffmpeg.start(
+      ffmpeg.start(
         nextVideo.path,
         (p) => {
           // Progress callback
           updateVideoState(nextVideo.path, {
             state: "PROGRESS",
             progress: p,
-            stop: () => window.ffmpeg.stop(),
+            stop: () => ffmpeg.stop(),
           });
         },
         () => {
@@ -96,7 +97,7 @@ export function useCompressManager() {
               state: {
                 state: "PROGRESS" as const,
                 progress: { percent: 0 },
-                stop: () => window.ffmpeg.stop(),
+                stop: () => ffmpeg.stop(),
               },
             }
           : v,

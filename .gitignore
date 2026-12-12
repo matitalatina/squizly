@@ -61,32 +61,17 @@ typings/
 .env
 .env.test
 
-# parcel-bundler cache (https://parceljs.org/)
-.cache
+# Frontend build output
+dist/
 
-# next.js build output
-.next
-
-# nuxt.js build output
-.nuxt
-
-# vuepress build output
-.vuepress/dist
-
-# Serverless directories
-.serverless/
-
-# FuseBox cache
-.fusebox/
-
-# DynamoDB Local files
-.dynamodb/
-
-# Webpack
+# Legacy Electron Forge output
+out/
 .webpack/
 
-# Electron-Forge
-out/
+# Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/binaries/
 
 # Resources (downloaded/staged at build time)
 resources/darwin*

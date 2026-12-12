@@ -3,7 +3,6 @@ import "@mantine/core/styles.css";
 import { Notifications } from "@mantine/notifications";
 import "@mantine/notifications/styles.css";
 import "./global.css";
-import { createRoot } from "react-dom/client";
 import { Drop } from "./drop";
 
 export const App = () => {
@@ -16,11 +15,3 @@ export const App = () => {
     </MantineProvider>
   );
 };
-
-function render() {
-  const container = document.getElementById("root") as HTMLElement;
-  const root = createRoot(container);
-  root.render(<App />);
-}
-
-render();

@@ -19,6 +19,16 @@ export default defineConfig(
     rules: {},
   },
   {
-    ignores: ["node_modules/**", "out/**", ".webpack/**", "*.js", "*.cjs"],
+    ignores: [
+      "node_modules/**",
+      "dist/**",
+      "out/**",
+      ".webpack/**",
+      "src-tauri/**",
+      "scripts/**",
+      "*.js",
+      "*.cjs",
+      "*.mjs",
+    ],
   },
 );

@@ -10,8 +10,6 @@ const gunzipAsync = promisify(gunzip);
 const VERSION = "b6.1.1";
 const RELEASE_URL = `https://github.com/eugeneware/ffmpeg-static/releases/download/${VERSION}`;
 
-type MacArch = "arm64" | "x64";
-
 // SHA-256 of the extracted binaries and of the raw license/readme assets.
 const SHA256 = {
   arm64: {
@@ -32,18 +30,37 @@ const SHA256 = {
     README:
       "e88a0325f8e5b75210355e37341824f074d3cd82def2125be54c914b62848a36",
   },
-} as const;
+};
 
-const BINARIES = ["ffmpeg", "ffprobe"] as const;
-const TEXT_FILES = ["LICENSE", "README"] as const;
+const ARCH_TARGET_TRIPLE = {
+  arm64: "aarch64-apple-darwin",
+  x64: "x86_64-apple-darwin",
+};
 
-const hash = (data: Buffer): string =>
-  createHash("sha256").update(data).digest("hex");
+const BINARIES = ["ffmpeg", "ffprobe"];
+const TEXT_FILES = ["LICENSE", "README"];
 
-const isMacArch = (arch: string): arch is MacArch =>
-  arch === "arm64" || arch === "x64";
+const hash = (data) => createHash("sha256").update(data).digest("hex");
 
-async function downloadAsset(asset: string): Promise<Buffer> {
+/**
+ * Resolves the target architecture. When run from a Tauri build/dev command the
+ * CLI provides TAURI_ENV_ARCH / TAURI_ENV_TARGET_TRIPLE; otherwise fall back to
+ * the machine running the script.
+ */
+function resolveTarget() {
+  const triple = process.env.TAURI_ENV_TARGET_TRIPLE;
+  const arch = triple
+    ? triple.startsWith("aarch64")
+      ? "arm64"
+      : "x64"
+    : process.arch === "arm64"
+      ? "arm64"
+      : "x64";
+
+  return { arch, triple: triple ?? ARCH_TARGET_TRIPLE[arch] };
+}
+
+async function downloadAsset(asset) {
   const response = await fetch(`${RELEASE_URL}/${asset}`);
   if (!response.ok) {
     throw new Error(
@@ -54,13 +71,13 @@ async function downloadAsset(asset: string): Promise<Buffer> {
 }
 
 async function ensureAsset(
-  cacheDir: string,
-  fileName: string,
-  asset: string,
-  expectedHash: string,
-  compressed: boolean,
-  mode: number,
-): Promise<string> {
+  cacheDir,
+  fileName,
+  asset,
+  expectedHash,
+  compressed,
+  mode,
+) {
   const destination = path.join(cacheDir, fileName);
 
   try {
@@ -71,7 +88,7 @@ async function ensureAsset(
     }
     console.log(`[ffmpeg] Cached ${fileName} is outdated, re-downloading`);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if (error.code !== "ENOENT") throw error;
   }
 
   console.log(`[ffmpeg] Downloading ${asset} (${VERSION})`);
@@ -93,23 +110,19 @@ async function ensureAsset(
 
 /**
  * Ensures the pinned ffmpeg/ffprobe binaries exist for the target macOS arch
- * and stages them (with their license files) into resources/bin.
+ * and stages them for Tauri's `externalBin` bundling.
  *
  * resources/darwin-<arch> is a persistent, gitignored cache and can hold both
- * architectures. resources/bin is derived and only holds the arch currently
- * being built, so a single extraResource entry works for every build.
+ * architectures. src-tauri/binaries is derived and only holds the binaries for
+ * the target currently being built, so per-arch releases stay small.
  */
-export async function prepareFfmpegBinaries(
-  platform: string,
-  arch: string,
-): Promise<void> {
-  const stagingDir = path.join(process.cwd(), "resources", "bin");
+async function prepareFfmpegBinaries() {
+  const platform = process.env.TAURI_ENV_PLATFORM ?? process.platform;
+  const { arch, triple } = resolveTarget();
+  const stagingDir = path.join(process.cwd(), "src-tauri", "binaries");
   await fs.mkdir(stagingDir, { recursive: true });
 
   if (platform !== "darwin") return;
-  if (!isMacArch(arch)) {
-    throw new Error(`No pinned ffmpeg binaries for darwin-${arch}`);
-  }
 
   const cacheDir = path.join(process.cwd(), "resources", `darwin-${arch}`);
   const hashes = SHA256[arch];
@@ -123,8 +136,9 @@ export async function prepareFfmpegBinaries(
       true,
       0o755,
     );
-    await fs.copyFile(cached, path.join(stagingDir, name));
-    await fs.chmod(path.join(stagingDir, name), 0o755);
+    const destination = path.join(stagingDir, `${name}-${triple}`);
+    await fs.copyFile(cached, destination);
+    await fs.chmod(destination, 0o755);
   }
 
   for (const name of TEXT_FILES) {
@@ -138,4 +152,18 @@ export async function prepareFfmpegBinaries(
     );
     await fs.copyFile(cached, path.join(stagingDir, name));
   }
+
+  // Drop binaries staged for a different architecture so the folder only ever
+  // holds the target being built.
+  for (const entry of await fs.readdir(stagingDir)) {
+    if (
+      BINARIES.some(
+        (name) => entry.startsWith(`${name}-`) && entry !== `${name}-${triple}`,
+      )
+    ) {
+      await fs.rm(path.join(stagingDir, entry));
+    }
+  }
 }
+
+await prepareFfmpegBinaries();

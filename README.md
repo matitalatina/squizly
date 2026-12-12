@@ -25,25 +25,41 @@ Icon provided by <a href="https://www.flaticon.com/free-icons/compress" title="c
 
 ## Appendix
 
-- [Sign macOS app](https://www.electronforge.io/guides/code-signing/code-signing-macos)
+- [Sign macOS app](https://v2.tauri.app/distribute/sign/macos/)
 
 ## Development
 
-`ffmpeg` and `ffprobe` are not committed to the repository. On the first `npm start` or build, Electron Forge downloads the pinned [`ffmpeg-static` b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) binaries for the target architecture, verifies their SHA-256 checksums, and caches them in `resources/darwin-<arch>/`. Delete that folder to force a fresh download. Build commands package only the requested architecture's binaries.
+Squizly is a [Tauri 2](https://v2.tauri.app/) app: a React + Mantine frontend in `src/` and a small Rust backend in `src-tauri/`.
+
+Prerequisites: Node.js, Rust (via [rustup](https://rustup.rs/)) and the macOS Xcode command line tools.
+
+```bash
+npm install
+npm start          # tauri dev
+npm run build      # type-check + frontend build
+npm run lint
+```
+
+Build the app or a DMG for a single architecture (universal builds are intentionally not produced, to keep the download small):
+
+```bash
+npm run make:arm64
+npm run make:x64
+```
+
+Cross-building the other architecture requires its Rust target, e.g. `rustup target add x86_64-apple-darwin`.
+
+`ffmpeg` and `ffprobe` are not committed to the repository. On the first `npm start` or build, `scripts/ffmpeg-binaries.mjs` downloads the pinned [`ffmpeg-static` b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) binaries for the target architecture, verifies their SHA-256 checksums, caches them in `resources/darwin-<arch>/`, and stages them in `src-tauri/binaries/` for Tauri's `externalBin` bundling. Delete the cache folder to force a fresh download. Builds only package the requested architecture's binaries.
 
 ### Notarization credentials
 
-Release builds are code-signed and notarized. Store the credentials once in the macOS keychain (nothing is committed to the repo):
+Release builds are code-signed and notarized. Nothing is committed to the repo; Tauri reads the credentials from the environment:
 
 ```bash
-xcrun notarytool store-credentials "squizly-notarize" \
-  --apple-id "you@example.com" \
-  --team-id "YOURTEAMID" \
-  --password "xxxx-xxxx-xxxx-xxxx" # app-specific password, not your Apple ID password
+export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (YOURTEAMID)"
+export APPLE_ID="you@example.com"
+export APPLE_PASSWORD="xxxx-xxxx-xxxx-xxxx" # app-specific password, not your Apple ID password
+export APPLE_TEAM_ID="YOURTEAMID"
 ```
 
-Forge uses the `squizly-notarize` profile by default; override it with `APPLE_KEYCHAIN_PROFILE=another-profile`. Check the stored profile with `xcrun notarytool history --keychain-profile squizly-notarize`.
-
-## Troubleshooting
-
-- _When I run `npm run start`, the renderer breaks because it doesn't fine `__dirname`:_ Make sure `@vercel/webpack-asset-relocator-loader` has fixed version `1.7.3` in your `package.json`. [Here's](https://www.electronforge.io/config/plugins/webpack#native-node-modules) the explanation.
+Instead of `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` you can use an App Store Connect API key (`APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`). Check the [Tauri signing guide](https://v2.tauri.app/distribute/sign/macos/) for the details.
